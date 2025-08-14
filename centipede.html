@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Centipede — One-File HTML</title>
+<style>
+  :root{
+    --bg0:#070814;
+    --bg1:#0d1230;
+    --fg:#e8f2ff;
+    --accent:#7cf3ff;
+    --accent2:#ff7cf3;
+    --panel:#0f1430cc;
+    --good:#57ff9a;
+    --warn:#ffd057;
+    --bad:#ff6b6b;
+  }
+  html,body{height:100%;margin:0;background:radial-gradient(1200px 800px at 30% 20%, #14204d 0%, var(--bg1) 45%, var(--bg0) 100%); color:var(--fg); font:600 16px/1.3 ui-sans-serif,system-ui,Segoe UI,Roboto,Helvetica,Arial;}
+  .wrap{display:grid; place-items:center; min-height:100%;}
+  #game{ box-shadow: 0 20px 60px rgba(0,0,0,.6), inset 0 0 0 2px #1a255a; border-radius:18px; background: radial-gradient(900px 700px at 50% 20%, rgba(66,114,255,.08), rgba(124,243,255,.05) 35%, rgba(0,0,0,.25) 100%); }
+  .hud{
+    position:fixed; inset:0; pointer-events:none;
+  }
+  .row{display:flex; gap:12px; align-items:center}
+  .badge{background:#0c1230; border:1px solid #1d2f7a; padding:6px 10px; border-radius:999px; box-shadow: inset 0 0 16px rgba(124,243,255,.15); backdrop-filter: blur(4px); }
+  .topbar{
+    position:fixed; top:16px; left:50%; transform:translateX(-50%);
+    display:flex; gap:12px; pointer-events:none;
+  }
+  .leftbar{
+    position:fixed; top:16px; left:16px; display:flex; flex-direction:column; gap:8px;
+  }
+  .rightbar{
+    position:fixed; top:16px; right:16px; display:flex; flex-direction:column; gap:8px;
+  }
+  .panel{
+    pointer-events:auto;
+    background:var(--panel); border:1px solid #25368f; border-radius:16px; padding:14px 16px; max-width:320px; box-shadow: 0 10px 40px rgba(0,0,0,.5), inset 0 0 32px rgba(124,243,255,.1);
+  }
+  h1,h2,h3{margin:.2em 0 .4em; font-weight:800; letter-spacing:.3px}
+  h1{font-size:20px}
+  h2{font-size:18px}
+  h3{font-size:16px}
+  .muted{opacity:.8; font-weight:500}
+  .keys{display:flex; gap:6px; flex-wrap:wrap; margin-top:6px}
+  kbd{
+    background:#0a0f26; border:1px solid #22307a; box-shadow: 0 2px 0 #0b1030, inset 0 0 14px rgba(124,243,255,.12);
+    padding:4px 8px; border-radius:8px; font-size:12px; min-width:26px; text-align:center; display:inline-block;
+  }
+  .footer{
+    position:fixed; bottom:12px; left:50%; transform:translateX(-50%); opacity:.75; font-weight:500; font-size:13px;
+  }
+  .btn{
+    pointer-events:auto; cursor:pointer; user-select:none;
+    background:linear-gradient(180deg, #1e2c76, #142058); color:#e9f1ff;
+    border:1px solid #3750ad; border-radius:12px; padding:8px 12px; font-weight:800; letter-spacing:.3px;
+    box-shadow: 0 10px 24px rgba(0,0,0,.35), inset 0 0 24px rgba(124,243,255,.15);
+    transition: transform .06s ease;
+  }
+  .btn:active{ transform: translateY(1px) }
+  .stats-table{width:100%; border-collapse:collapse; font-size:14px}
+  .stats-table td{padding:4px 0; border-bottom:1px dashed #26357a;}
+  .stats-table td:first-child{opacity:.85}
+  .pill{padding:2px 8px; border-radius:999px; border:1px solid #2a3aa0; background:#0b1130; font-size:12px}
+  .legend{display:flex; gap:8px; flex-wrap:wrap; margin-top:8px}
+  .legend .pill{opacity:.85}
+  @media (max-width: 820px) {
+    #game{ width: 96vw; height: calc(96vw * 1.2); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <canvas id="game" width="720" height="864"></canvas>
+</div>
+
+<div class="hud">
+  <div class="leftbar">
+    <div class="panel">
+      <h1>Centipede</h1>
+      <div class="row">
+        <div class="badge">Score: <span id="score">0</span></div>
+        <div class="badge">High: <span id="hi">0</span></div>
+        <div class="badge">Level: <span id="lvl">1</span></div>
+        <div class="badge">Lives: <span id="lives">3</span></div>
+      </div>
+      <div class="legend">
+        <span class="pill">⮕ Move: <b>WASD/Arrows</b></span>
+        <span class="pill">⮕ Shoot: <b>Space</b></span>
+        <span class="pill">⮕ Pause: <b>P</b></span>
+        <span class="pill">⮕ Stats: <b>H</b></span>
+        <span class="pill">⮕ Start/Restart: <b>Enter</b></span>
+      </div>
+    </div>
+  </div>
+  <div class="topbar">
+    <button class="btn" id="btnStart">Start Game</button>
+    <button class="btn" id="btnPause">Pause</button>
+    <button class="btn" id="btnStats">Stats</button>
+  </div>
+  <div class="rightbar">
+    <div class="panel" id="statsPanel" style="display:none">
+      <h2>High Score Stats</h2>
+      <table class="stats-table">
+        <tbody id="statsBody"></tbody>
+      </table>
+      <h3 style="margin-top:10px">Top Scores</h3>
+      <ol id="topList" style="margin:0 0 6px 18px"></ol>
+      <div class="muted" style="font-size:12px">Local only (saved in this browser).</div>
+    </div>
+  </div>
+  <div class="footer muted">© Centipede (HTML5) • Pure one-file canvas game</div>
+</div>
+
+<script>
+(() => {
+  // ===== Canvas Setup (retina-aware) =====
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d', { alpha: true });
+  function fitHiDPI(){
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    const cssW = canvas.clientWidth || canvas.width;
+    const cssH = canvas.clientHeight || canvas.height;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  fitHiDPI();
+  window.addEventListener('resize', fitHiDPI);
+
+  // ===== Game Constants =====
+  const GRID_COLS = 30;
+  const GRID_ROWS = 36;
+  const CELL = Math.floor((canvas.width / (window.devicePixelRatio||1)) / GRID_COLS); // responsive cell
+  const WORLD_W = GRID_COLS * CELL;
+  const WORLD_H = GRID_ROWS * CELL;
+
+  const PLAYER_ZONE_ROWS = 6; // bottom rows player can move within
+  const MUSHROOM_HP = 4;
+
+  const SCORE_BODY = 10;
+  const SCORE_HEAD = 100;
+  const SCORE_MSH_DESTROY = 20;
+  const SCORE_SPIDER = 300;
+
+  // ===== DOM HUD =====
+  const elScore = document.getElementById('score');
+  const elHi = document.getElementById('hi');
+  const elLvl = document.getElementById('lvl');
+  const elLives = document.getElementById('lives');
+  const statsPanel = document.getElementById('statsPanel');
+  const statsBody = document.getElementById('statsBody');
+  const topList = document.getElementById('topList');
+  document.getElementById('btnStart').onclick = () => startGame();
+  document.getElementById('btnPause').onclick = () => togglePause();
+  document.getElementById('btnStats').onclick = () => toggleStats();
+
+  // ===== Persistence (Local Storage Stats) =====
+  const LS_KEY = 'centipede_stats_v1';
+  function loadStats(){
+    try { return JSON.parse(localStorage.getItem(LS_KEY)) || {
+      bestScore: 0, gamesPlayed: 0, averageScore: 0, lastScore: 0, topScores:[]
+    }; } catch { return { bestScore:0, gamesPlayed:0, averageScore:0, lastScore:0, topScores:[] }; }
+  }
+  function saveStats(st){
+    try { localStorage.setItem(LS_KEY, JSON.stringify(st)); } catch {}
+  }
+  function updateStats(finalScore){
+    const st = loadStats();
+    st.lastScore = finalScore;
+    st.gamesPlayed += 1;
+    st.averageScore = Math.round(((st.averageScore*(st.gamesPlayed-1)) + finalScore) / st.gamesPlayed);
+    st.bestScore = Math.max(st.bestScore, finalScore);
+    st.topScores.push({score: finalScore, ts: Date.now()});
+    st.topScores.sort((a,b)=>b.score-a.score);
+    st.topScores = st.topScores.slice(0, 10);
+    saveStats(st);
+    refreshStatsPanel();
+  }
+  function refreshStatsPanel(){
+    const st = loadStats();
+    elHi.textContent = st.bestScore;
+    statsBody.innerHTML = `
+      <tr><td>Best</td><td style="text-align:right">${st.bestScore}</td></tr>
+      <tr><td>Last</td><td style="text-align:right">${st.lastScore}</td></tr>
+      <tr><td>Games</td><td style="text-align:right">${st.gamesPlayed}</td></tr>
+      <tr><td>Average</td><td style="text-align:right">${st.averageScore}</td></tr>
+    `;
+    topList.innerHTML = st.topScores.map((s,i)=>`<li>#${i+1} — <b>${s.score}</b></li>`).join('');
+  }
+  refreshStatsPanel();
+
+  function toggleStats(){
+    statsPanel.style.display = (statsPanel.style.display === 'none' || !statsPanel.style.display) ? 'block' : 'none';
+  }
+
+  // ===== Utilities =====
+  const rand = (a,b)=>Math.random()*(b-a)+a;
+  const randi = (a,b)=>Math.floor(rand(a,b));
+  const clamp = (x,a,b)=>Math.max(a,Math.min(b,x));
+  const key = (x,y)=>`${x},${y}`;
+
+  // ===== World Entities =====
+  let mushrooms = new Map(); // key -> {x,y,hp}
+  let particles = []; // visual effects
+  let bullets = [];
+  let spiders = []; // occasional hazard
+
+  function addParticleBurst(cx, cy, col='#7cf3ff', count=16, speed=120){
+    for(let i=0;i<count;i++){
+      const ang = Math.random()*Math.PI*2;
+      particles.push({
+        x:cx, y:cy, vx:Math.cos(ang)*rand(speed*0.3, speed)/1000,
+        vy:Math.sin(ang)*rand(speed*0.3, speed)/1000, life: rand(.35,.6), col
+      });
+    }
+  }
+
+  function placeRandomMushrooms(count){
+    mushrooms.clear();
+    const topSafeRows = 1;
+    for(let i=0;i<count;i++){
+      const x = randi(0, GRID_COLS);
+      const y = randi(topSafeRows, GRID_ROWS - PLAYER_ZONE_ROWS - 1);
+      const k = key(x,y);
+      if(!mushrooms.has(k)){
+        mushrooms.set(k, {x,y,hp:MUSHROOM_HP});
+      }
+    }
+  }
+
+  // ===== Centipede =====
+  // Each centipede: { dir: 1|-1, segs: [{x,y,isHead}] }
+  let centipedes = [];
+
+  function spawnCentipede(segments=12, startY=0, dir=1){
+    const cx = dir>0 ? 0 : GRID_COLS-1;
+    const segs = [];
+    for(let i=0;i<segments;i++){
+      segs.push({ x: clamp(cx - i*dir, 0, GRID_COLS-1), y: startY, isHead: i===0 });
+    }
+    centipedes.push({ dir, segs });
+  }
+
+  function splitCentipede(ci, si){
+    const c = centipedes[ci];
+    // Left keeps 0..si-1, Right keeps si+1..end
+    const left = c.segs.slice(0, si);
+    const right = c.segs.slice(si+1);
+    const dir = c.dir;
+    // Make heads
+    if(left.length>0){
+      left[0].isHead = true;
+      for(let i=1;i<left.length;i++) left[i].isHead = false;
+      centipedes[ci].segs = left;
+    } else {
+      centipedes.splice(ci,1);
+    }
+    if(right.length>0){
+      right[0].isHead = true;
+      for(let i=1;i<right.length;i++) right[i].isHead = false;
+      centipedes.splice(ci+ (left.length>0 ? 1:0), 0, {dir, segs:right});
+    }
+  }
+
+  function mushroomAt(x,y){ return mushrooms.get(key(x,y)); }
+
+  // ===== Player =====
+  const player = {
+    x: Math.floor(GRID_COLS/2), // now treated as FLOAT world coords in cell units
+    y: GRID_ROWS-2,
+    speed: 12, // cells per second (float movement)
+    cooldown: 0,
+    lives: 3,
+    invuln: 0 // seconds
+  };
+
+  // Float-aware collision check for player
+  function canMoveFloat(nx, ny){
+    const minY = GRID_ROWS - PLAYER_ZONE_ROWS;
+    if(ny < minY || ny > GRID_ROWS-1) return false;
+    if(nx < 0 || nx > GRID_COLS-1) return false;
+    // Check blocking mushroom at the center of the nearest cell to the target
+    const cx = Math.floor(nx + 0.5);
+    const cy = Math.floor(ny + 0.5);
+    return !mushroomAt(cx, cy);
+  }
+
+  // ===== Game State =====
+  let level = 1;
+  let score = 0;
+  let state = 'menu'; // 'menu' | 'playing' | 'paused' | 'gameover'
+  let centipedeTimer = 0;
+  let centipedeStep = 0.21; // seconds between grid moves; speeds up
+  let spiderTimer = 0;
+
+  function resetWorld(){
+    mushrooms.clear();
+    bullets.length = 0;
+    particles.length = 0;
+    spiders.length = 0;
+    centipedes.length = 0;
+  }
+
+  function startGame(){
+    score = 0;
+    level = 1;
+    player.lives = 3;
+    player.invuln = 2;
+    elScore.textContent = score;
+    elLvl.textContent = level;
+    elLives.textContent = player.lives;
+    resetWorld();
+    placeRandomMushrooms( randi(28, 40) );
+    spawnCentipede(12, 0, 1);
+    centipedeStep = 0.21;
+    centipedeTimer = 0;
+    spiderTimer = 0;
+    state = 'playing';
+    document.getElementById('btnStart').textContent = 'Restart';
+  }
+
+  function nextLevel(){
+    level++;
+    elLvl.textContent = level;
+    // Keep mushrooms; add some more
+    placeRandomMushrooms( Math.min(50, mushrooms.size + randi(6, 12)) );
+    spawnCentipede( Math.min(16, 10 + Math.floor(level*1.2)), 0, (Math.random()<.5?1:-1) );
+    centipedeStep = Math.max(0.09, centipedeStep - 0.012);
+    addParticleBurst(WORLD_W/2, 40, '#57ff9a', 36, 200);
+  }
+
+  function gameOver(){
+    state = 'gameover';
+    updateStats(score);
+  }
+
+  // ===== Input =====
+  const keys = new Set();
+  window.addEventListener('keydown', (e)=>{
+    if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+    keys.add(e.key.toLowerCase());      // 'w','a','s','d','arrowleft', etc.
+    keys.add(e.code);                   // 'KeyW','KeyA','Space', etc.
+    if(e.key === 'Enter') {
+      if(state==='menu' || state==='gameover') startGame();
+    }
+    if(e.key.toLowerCase() === 'p'){ togglePause(); }
+    if(e.key.toLowerCase() === 'h'){ toggleStats(); }
+  });
+  window.addEventListener('keyup', (e)=>{
+    keys.delete(e.key.toLowerCase());
+    keys.delete(e.code);
+  });
+  function togglePause(){ if(state==='playing'){ state='paused'; } else if(state==='paused'){ state='playing'; } }
+
+  // ===== Bullets =====
+  function shoot(){
+    if(player.cooldown>0) return;
+    bullets.push({ x: player.x + 0.5, y: player.y - 0.2, vy: -22/60 }); // centered above player
+    player.cooldown = 0.14; // seconds
+  }
+
+  // ===== Spiders =====
+  function spawnSpider(){
+    const fromLeft = Math.random()<.5;
+    const y = randi(GRID_ROWS - PLAYER_ZONE_ROWS - 1, GRID_ROWS-2) + 0.5;
+    spiders.push({
+      x: fromLeft? -1.2 : GRID_COLS + 1.2,
+      y, vx: (fromLeft? 1 : -1)*rand(2.2, 3.2), // cells per second
+      t: 0
+    });
+  }
+
+  // ===== Collisions & Damage =====
+  function killPlayer(){
+    if(player.invuln>0) return;
+    player.lives--;
+    elLives.textContent = player.lives;
+    addParticleBurst((player.x+0.5)*CELL, (player.y+0.5)*CELL, '#ff6b6b', 42, 220);
+    if(player.lives<=0){
+      gameOver();
+    } else {
+      player.x = Math.floor(GRID_COLS/2);
+      player.y = GRID_ROWS-2;
+      player.invuln = 2.2;
+    }
+  }
+
+  // ===== Main Update Loop =====
+  let last = performance.now()/1000;
+  function loop(nowMs){
+    const now = nowMs/1000;
+    const dt = Math.min(0.05, now-last); // cap delta
+    last = now;
+
+    if(state==='playing'){
+      update(dt);
+    }
+    render();
+
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  function update(dt){
+    // Player movement (float + robust WASD)
+    const spd = player.speed*dt;
+    const left  = keys.has('arrowleft') || keys.has('a') || keys.has('KeyA');
+    const right = keys.has('arrowright')|| keys.has('d') || keys.has('KeyD');
+    const up    = keys.has('arrowup')   || keys.has('w') || keys.has('KeyW');
+    const down  = keys.has('arrowdown') || keys.has('s') || keys.has('KeyS');
+
+    // move X then Y with sliding against mushrooms
+    if(left || right){
+      let nx = player.x + (right? spd : 0) - (left? spd : 0);
+      nx = clamp(nx, 0, GRID_COLS-1);
+      if(canMoveFloat(nx, player.y)) player.x = nx;
+    }
+    if(up || down){
+      let ny = player.y + (down? spd : 0) - (up? spd : 0);
+      ny = clamp(ny, GRID_ROWS-PLAYER_ZONE_ROWS, GRID_ROWS-1);
+      if(canMoveFloat(player.x, ny)) player.y = ny;
+    }
+
+    // Shooting (supports e.code too)
+    if(keys.has(' ') || keys.has('space') || keys.has('Space')) shoot();
+    player.cooldown = Math.max(0, player.cooldown - dt);
+    player.invuln = Math.max(0, player.invuln - dt);
+
+    // Bullets
+    for(let i=bullets.length-1; i>=0; i--){
+      const b = bullets[i];
+      b.y += b.vy*(dt*60);
+      // Hit mushrooms?
+      const bx = Math.floor(b.x);
+      const by = Math.floor(b.y);
+      const M = mushroomAt(bx,by);
+      if(M){
+        bullets.splice(i,1);
+        M.hp--;
+        addParticleBurst((bx+0.5)*CELL, (by+0.5)*CELL, '#ffd057', 8, 120);
+        if(M.hp<=0){
+          mushrooms.delete(key(bx,by));
+          addScore(SCORE_MSH_DESTROY);
+        }
+        continue;
+      }
+      // Hit centipede?
+      hitLoop:
+      for(let ci=0; ci<centipedes.length; ci++){
+        const cent = centipedes[ci];
+        for(let si=0; si<cent.segs.length; si++){
+          const s = cent.segs[si];
+          if(Math.abs((s.x+0.5)-b.x)<0.45 && Math.abs((s.y+0.5)-b.y)<0.45){
+            // explode
+            addParticleBurst((s.x+0.5)*CELL, (s.y+0.5)*CELL, '#7cf3ff', 24, 180);
+            bullets.splice(i,1);
+            // Score
+            addScore(s.isHead?SCORE_HEAD:SCORE_BODY);
+            // Spawn mushroom at that cell
+            mushrooms.set(key(s.x,s.y), {x:s.x, y:s.y, hp:MUSHROOM_HP});
+            // Remove segment and split
+            splitCentipede(ci, si);
+            break hitLoop;
+          }
+        }
+      }
+      // Remove if out of bounds
+      if(b.y < -1) bullets.splice(i,1);
+    }
+
+    // Spiders
+    spiderTimer += dt;
+    if(spiderTimer > rand(3.5, 6.5)){
+      spawnSpider();
+      spiderTimer = 0;
+    }
+    for(let i=spiders.length-1;i>=0;i--){
+      const sp = spiders[i];
+      sp.t += dt;
+      sp.x += sp.vx*dt;
+      sp.y += Math.sin(sp.t*5)*0.015; // subtle wobble
+      // Collide with bullets
+      let dead = false;
+      for(let j=bullets.length-1;j>=0;j--){
+        const b=bullets[j];
+        if(Math.abs((sp.x)-b.x)<0.6 && Math.abs((sp.y)-b.y)<0.6){
+          bullets.splice(j,1); dead=true; break;
+        }
+      }
+      if(dead){
+        addParticleBurst((sp.x)*CELL, (sp.y)*CELL, '#57ff9a', 36, 220);
+        spiders.splice(i,1);
+        addScore(SCORE_SPIDER);
+        continue;
+      }
+      // Hit player?
+      if(Math.abs(sp.x - (player.x+0.5))<0.7 && Math.abs(sp.y - (player.y+0.5))<0.7){
+        spiders.splice(i,1);
+        killPlayer();
+        continue;
+      }
+      // Despawn out of bounds
+      if(sp.x < -1.5 || sp.x > GRID_COLS+1.5) spiders.splice(i,1);
+    }
+
+    // Particles
+    for(let i=particles.length-1; i>=0; i--){
+      const p=particles[i];
+      p.life -= dt;
+      p.x += p.vx*(dt*60);
+      p.y += p.vy*(dt*60);
+      if(p.life<=0) particles.splice(i,1);
+    }
+
+    // Centipede step (grid movement)
+    centipedeTimer += dt;
+    if(centipedeTimer >= centipedeStep){
+      centipedeTimer = 0;
+      // Move each centipede
+      for(let ci=centipedes.length-1; ci>=0; ci--){
+        const C = centipedes[ci];
+        // Body follow
+        for(let i=C.segs.length-1;i>=1;i--){
+          C.segs[i].x = C.segs[i-1].x;
+          C.segs[i].y = C.segs[i-1].y;
+          C.segs[i].isHead = false;
+        }
+        // Head logic
+        const H = C.segs[0];
+        let nx = H.x + C.dir;
+        let ny = H.y;
+        if(nx<0 || nx>=GRID_COLS || mushroomAt(nx,ny)){
+          ny = H.y + 1;
+          C.dir *= -1;
+          nx = clamp(H.x + C.dir, 0, GRID_COLS-1);
+        }
+        H.x = nx; H.y = ny; H.isHead = true;
+
+        // Player collision with centipede
+        for(const s of C.segs){
+          if(Math.floor(s.x)===Math.floor(player.x) && Math.floor(s.y)===Math.floor(player.y)){
+            killPlayer();
+            break;
+          }
+        }
+      }
+      // If all centipedes cleared -> next level
+      if(centipedes.length===0){
+        nextLevel();
+      }
+    }
+  }
+
+  function addScore(n){
+    score += n;
+    elScore.textContent = score;
+    // Animate HUD badge a bit
+    elScore.parentElement.style.transform = 'scale(1.06)';
+    setTimeout(()=>{ elScore.parentElement.style.transform='scale(1)'; }, 60);
+  }
+
+  // ===== Rendering =====
+  function render(){
+    const w = (canvas.clientWidth||canvas.width), h = (canvas.clientHeight||canvas.height);
+    // Backdrop glow grid
+    ctx.clearRect(0,0,w,h);
+    drawBackdrop();
+
+    // Mushrooms
+    mushrooms.forEach(M=>{
+      drawMushroom(M.x, M.y, M.hp);
+    });
+
+    // Spiders
+    for(const sp of spiders){
+      drawSpider(sp.x, sp.y);
+    }
+
+    // Centipedes
+    for(const C of centipedes){
+      for(let i=C.segs.length-1;i>=0;i--){
+        const s = C.segs[i];
+        drawSegment(s.x, s.y, s.isHead, C.dir);
+      }
+    }
+
+    // Bullets
+    for(const b of bullets){
+      drawBullet(b.x, b.y);
+    }
+
+    // Player
+    drawPlayer(player.x, player.y, player.invuln>0 ? ((Math.sin(performance.now()/80)>0)?0.35:1) : 1);
+
+    // Particles
+    for(const p of particles){
+      ctx.globalAlpha = Math.max(0, p.life*1.8);
+      ctx.fillStyle = p.col;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.2, 0, Math.PI*2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // Overlays
+    if(state==='menu') drawCenterText('PRESS ENTER TO START', '#7cf3ff');
+    else if(state==='paused') drawCenterText('PAUSED', '#ffd057');
+    else if(state==='gameover') drawCenterText('GAME OVER — ENTER TO RESTART', '#ff7cf3');
+  }
+
+  function drawBackdrop(){
+    // grid + subtle stars
+    ctx.save();
+    ctx.translate((canvas.clientWidth||canvas.width)/2 - WORLD_W/2, (canvas.clientHeight||canvas.height)/2 - WORLD_H/2);
+    // Glow lines
+    ctx.globalAlpha = 0.06;
+    ctx.strokeStyle = '#7cf3ff';
+    ctx.lineWidth = 1;
+    for(let x=0;x<=GRID_COLS;x++){
+      ctx.beginPath();
+      ctx.moveTo(x*CELL, 0);
+      ctx.lineTo(x*CELL, WORLD_H);
+      ctx.stroke();
+    }
+    for(let y=0;y<=GRID_ROWS;y++){
+      ctx.beginPath();
+      ctx.moveTo(0, y*CELL);
+      ctx.lineTo(WORLD_W, y*CELL);
+      ctx.stroke();
+    }
+    // Player zone line
+    ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = '#22307a';
+    ctx.beginPath();
+    ctx.moveTo(0, (GRID_ROWS-PLAYER_ZONE_ROWS)*CELL + 0.5);
+    ctx.lineTo(WORLD_W, (GRID_ROWS-PLAYER_ZONE_ROWS)*CELL + 0.5);
+    ctx.stroke();
+
+    // Stars
+    ctx.globalAlpha = 0.12;
+    for(let i=0;i<32;i++){
+      const x = (i*73 % WORLD_W);
+      const y = (i*151 % WORLD_H);
+      ctx.fillStyle = i%3? '#7cf3ff' : '#ff7cf3';
+      ctx.fillRect(x, y, 2, 2);
+    }
+    ctx.restore();
+  }
+
+  function worldToCanvas(xc, yc){
+    const ox = (canvas.clientWidth||canvas.width)/2 - WORLD_W/2;
+    const oy = (canvas.clientHeight||canvas.height)/2 - WORLD_H/2;
+    return [ox + xc, oy + yc];
+  }
+
+  function drawMushroom(gx, gy, hp){
+    const [ox, oy] = worldToCanvas(gx*CELL, gy*CELL);
+    const x = ox, y = oy, w = CELL, h = CELL;
+    const capH = h*0.6, stemH = h*0.35;
+    // Stem
+    ctx.fillStyle = '#ffd057';
+    roundRect(x + w*0.42, y + h*0.58, w*0.16, stemH, 3, true);
+    // Cap
+    const grad = ctx.createLinearGradient(x, y, x, y+capH);
+    grad.addColorStop(0, '#ff7cf3');
+    grad.addColorStop(1, '#952d9f');
+    ctx.fillStyle = grad;
+    roundRect(x+2, y+2, w-4, capH, 6, true);
+    // Spots indicate HP
+    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = '#ffe6fb';
+    for(let i=0;i<hp;i++){
+      const px = x + 4 + (i%2? w*0.58 : w*0.22);
+      const py = y + 6 + (i<2? 4 : 10);
+      ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // Outline
+    ctx.strokeStyle = '#37104a';
+    ctx.lineWidth = 1;
+    roundRect(x+2, y+2, w-4, capH, 6, false);
+  }
+
+  function drawSegment(gx, gy, isHead, dir){
+    const [ox, oy] = worldToCanvas(gx*CELL, gy*CELL);
+    const x=ox, y=oy, w=CELL, h=CELL;
+    const r = 6;
+    const grad = ctx.createLinearGradient(x,y,x,y+h);
+    grad.addColorStop(0, '#7cf3ff');
+    grad.addColorStop(1, '#1cb9c7');
+    ctx.shadowColor = '#7cf3ff';
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = grad;
+    roundRect(x+3, y+3, w-6, h-6, r, true);
+    ctx.shadowBlur = 0;
+
+    if(isHead){
+      // Eyes
+      ctx.fillStyle = '#0b1130';
+      const ex = x + (dir>0 ? w*0.62 : w*0.28);
+      ctx.beginPath(); ctx.arc(ex, y+h*0.42, 2.6, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ex, y+h*0.64, 2.6, 0, Math.PI*2); ctx.fill();
+      // Tiny fangs
+      ctx.strokeStyle = '#e7fbff'; ctx.lineWidth=1;
+      ctx.beginPath(); ctx.moveTo(x+w*0.5, y+h*0.75); ctx.lineTo(x+w*0.5, y+h*0.88); ctx.stroke();
+    }
+  }
+
+  function drawSpider(xc, yc){
+    const [ox, oy] = worldToCanvas(xc*CELL, yc*CELL);
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.shadowColor = '#57ff9a';
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = '#2bef8f';
+    ctx.beginPath(); ctx.arc(0,0, CELL*0.35, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#1a7e50'; ctx.lineWidth = 2;
+    for(let i=0;i<4;i++){
+      ctx.beginPath(); ctx.moveTo(-4, -8+i*4); ctx.lineTo(-12, -12+i*6); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(4, -8+i*4); ctx.lineTo(12, -12+i*6); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawPlayer(gx, gy, alpha=1){
+    const [ox, oy] = worldToCanvas(gx*CELL, gy*CELL);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(ox + CELL/2, oy + CELL/2);
+    ctx.shadowColor = '#ffd057';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = '#ffd057';
+    // triangle ship
+    ctx.beginPath();
+    ctx.moveTo(0, -CELL*0.36);
+    ctx.lineTo(-CELL*0.28, CELL*0.3);
+    ctx.lineTo(CELL*0.28, CELL*0.3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    // canopy
+    ctx.fillStyle = '#0b1130';
+    ctx.beginPath(); ctx.arc(0, -CELL*0.08, CELL*0.11, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBullet(xc, yc){
+    const [ox, oy] = worldToCanvas(xc*CELL, yc*CELL);
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.shadowColor = '#7cf3ff';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = '#bff8ff';
+    ctx.fillRect(-1.5, -8, 3, 10);
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  }
+
+  function drawCenterText(text, color='#e8f2ff'){
+    const w = (canvas.clientWidth||canvas.width), h = (canvas.clientHeight||canvas.height);
+    ctx.save();
+    ctx.fillStyle = '#0f1430cc';
+    ctx.strokeStyle = '#26368f';
+    ctx.lineWidth = 2;
+    const pad = 12;
+    ctx.font = 'bold 22px ui-sans-serif, system-ui';
+    const tw = ctx.measureText(text).width;
+    const bx = (w - tw)/2 - pad;
+    const by = h*0.48 - 28;
+    const bw = tw + pad*2, bh = 52;
+    roundRect(bx, by, bw, bh, 14, true, true);
+    ctx.fillStyle = color;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.fillText(text, w/2, h*0.48 - 2);
+    ctx.restore();
+  }
+
+  function roundRect(x, y, w, h, r, fill=true, stroke=false){
+    ctx.beginPath();
+    ctx.moveTo(x+r, y);
+    ctx.arcTo(x+w, y, x+w, y+h, r);
+    ctx.arcTo(x+w, y+h, x, y+h, r);
+    ctx.arcTo(x, y+h, x, y, r);
+    ctx.arcTo(x, y, x+w, y, r);
+    if(fill) ctx.fill();
+    if(stroke) ctx.stroke();
+  }
+
+  // ===== Initial Screen =====
+  state = 'menu';
+})();
+</script>
+</body>
+</html>
